@@ -41,6 +41,8 @@ const (
 
 func (h *Hud) SetMaxOxygenCapacity() {
 	h.oxygen = maxOxygenCapacity
+	h.oxygenBar.percentage = maxPercentage
+	h.oxygenBar.delayTime = 0
 }
 
 func (h *Hud) SetTitle(levelTitle string) {
