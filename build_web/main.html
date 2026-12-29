@@ -4,40 +4,75 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>wasm</title>
+    <title>Mini Jetpack</title>
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body class="wasmcontent">
 
-    <div id="spinner" class="spinner">
-        <p>Loading, please wait...</p>
+    <div id="loader">
+        <p id="loading-status" role="status">Loading Mini Jetpack…</p>
+        <progress aria-labelledby="loading-status"></progress>
+        <span id="amount"></span>
+        <button type="button" hidden>Try again</button>
     </div>
 
     <script src="wasm_exec.js"></script>
     <script>
 
-        // Polyfill
-        if (!WebAssembly.instantiateStreaming) {
-            WebAssembly.instantiateStreaming = async (resp, importObject) => {
-                const source = await (await resp).arrayBuffer();
-                return await WebAssembly.instantiate(source, importObject);
-            };
+        const loader = document.getElementById('loader');
+        const message = document.getElementById('loading-status');
+        const progress = loader.querySelector('progress');
+        const amount = document.getElementById('amount');
+
+        function trackDownload(response) {
+            if (!response.body || typeof TransformStream === 'undefined') {
+                return response;
+            }
+
+            // Fetch decodes compressed data, but Content-Length counts the encoded bytes.
+            const total = response.headers.has('Content-Encoding')
+                ? 0 : Number(response.headers.get('Content-Length'));
+            let received = 0;
+            const stream = response.body.pipeThrough(new TransformStream({
+                transform(chunk, controller) {
+                    received += chunk.byteLength;
+                    if (total > 0) {
+                        progress.value = received / total;
+                        amount.textContent = Math.floor(progress.value * 100) + '%';
+                    } else {
+                        amount.textContent = Math.ceil(received / 1024) + ' KiB';
+                    }
+                    controller.enqueue(chunk);
+                }
+            }));
+            return new Response(stream, response);
         }
 
-        const go = new Go();
-        const spinner = document.getElementById('spinner');
+        async function startGame() {
+            const go = new Go();
+            const response = await fetch('jetpackgame.wasm');
+            if (!response.ok) {
+                throw new Error('Game download failed: HTTP ' + response.status);
+            }
 
-        WebAssembly.instantiateStreaming(fetch("jetpackgame.wasm"), go.importObject).then(result => {
+            const game = trackDownload(response);
+            const result = WebAssembly.instantiateStreaming && game.headers.get('Content-Type') === 'application/wasm'
+                ? await WebAssembly.instantiateStreaming(game, go.importObject)
+                : await WebAssembly.instantiate(await game.arrayBuffer(), go.importObject);
+            loader.hidden = true;
+            await go.run(result.instance);
+        }
 
-            go.run(result.instance);
-            spinner.style.display = 'none';
-
-        }).catch(error => {
-
-            console.error('Error loading wasm:', error);
-            spinner.style.display = 'none';
-
+        startGame().catch(error => {
+            console.error('Error loading Mini Jetpack:', error);
+            loader.hidden = false;
+            message.textContent = 'Could not load Mini Jetpack.';
+            progress.hidden = true;
+            amount.hidden = true;
+            const retry = loader.querySelector('button');
+            retry.addEventListener('click', () => location.reload());
+            retry.hidden = false;
         });
 
     </script>
