@@ -20,7 +20,10 @@ type Progressbar struct {
 	delayTime  		 int
 	initialDelayTime int
 	drawOutsideLine   bool
+	background        color.RGBA
 }
+
+var defaultBarBackground = color.RGBA{0x66, 0x66, 0x66, 0x66}
 
 func NewProgressbar(x, y, width, height, percentage, delayTime int, drawOutsideLine bool) *Progressbar {
 	
@@ -33,6 +36,7 @@ func NewProgressbar(x, y, width, height, percentage, delayTime int, drawOutsideL
 		delayTime: 0,
 		initialDelayTime: delayTime,
 		drawOutsideLine: drawOutsideLine,
+		background: defaultBarBackground,
 	}
 }
 
@@ -127,7 +131,7 @@ func (p *Progressbar) drawFilledBarBackground(screen *ebiten.Image) {
 	width := float32(p.width) - progressBarMargin
 	height := float32(p.height) - progressBarMargin
 	
-	vector.DrawFilledRect(screen, x, y, width, height, color.RGBA{0x66, 0x66, 0x66, 0x66}, true)
+	vector.DrawFilledRect(screen, x, y, width, height, p.background, true)
 }
 
 func (p *Progressbar) Draw(screen *ebiten.Image) {

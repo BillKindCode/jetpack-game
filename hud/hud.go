@@ -3,6 +3,7 @@ package hud
 import (
 	"image/color"
 	_ "image/png"
+	"math"
 
 	"github.com/darellanodev/jetpack-game/lib"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -14,6 +15,7 @@ type Hud struct {
 	y					int
 	oxygen				int
 	oxygenTimeToConsume int
+	oxygenPulseTick     int
 	levelTitle			string
 	lives				int
 	img 				*ebiten.Image	
@@ -37,12 +39,14 @@ func NewHud(hudSprites []*ebiten.Image) *Hud {
 const (
 	maxOxygenCapacity      = 610
 	maxOxygenTimeToConsume = 10
+	lowOxygenThreshold     = 50
 )
 
 func (h *Hud) SetMaxOxygenCapacity() {
 	h.oxygen = maxOxygenCapacity
 	h.oxygenBar.percentage = maxPercentage
 	h.oxygenBar.delayTime = 0
+	h.updateOxygenWarning()
 }
 
 func (h *Hud) SetTitle(levelTitle string) {
@@ -58,7 +62,30 @@ func (h *Hud) Update() {
 	if h.oxygenBar.IsNotEmpty() {
 		h.oxygenBar.UpdateDecrease()
 	}
+	h.updateOxygenWarning()
+}
 
+func (h *Hud) updateOxygenWarning() {
+	if h.oxygenBar.percentage >= lowOxygenThreshold {
+		h.oxygenPulseTick = 0
+		h.oxygenBar.background = defaultBarBackground
+		return
+	}
+
+	// Pulse once per second, independently of the oxygen drain timer.
+	h.oxygenPulseTick = (h.oxygenPulseTick + 1) % ebiten.DefaultTPS
+	phase := 2 * math.Pi * float64(h.oxygenPulseTick) / ebiten.DefaultTPS
+	strength := (1 - math.Cos(phase)) / 2
+	blend := func(from, to uint8) uint8 {
+		return uint8(float64(from)*(1-strength) + float64(to)*strength + 0.5)
+	}
+	base := defaultBarBackground
+	h.oxygenBar.background = color.RGBA{
+		R: blend(base.R, 0xc0),
+		G: blend(base.G, 0x24),
+		B: blend(base.B, 0x28),
+		A: blend(base.A, 0xf0),
+	}
 }
 
 func (h *Hud) drawTitle(screen *ebiten.Image) {
